@@ -22,21 +22,22 @@ test('Download, Read and Upload Excel', async ({ page }) => {
     const download = await downloadPromise;
 
     // Create downloads folder if it doesn't exist
-    if (!fs.existsSync('./downloads')) {
-        fs.mkdirSync('./downloads');
+    const downloadsDir = path.join(process.cwd(), 'downloads');
+
+    if (!fs.existsSync(downloadsDir)) {
+        fs.mkdirSync(downloadsDir, { recursive: true });
     }
 
     // File path
     const filePath = path.join(
-        process.cwd(),
-        'downloads',
+        downloadsDir,
         download.suggestedFilename()
     );
 
     // Save downloaded file
     await download.saveAs(filePath);
 
-    console.log("Downloaded File :", filePath);
+    console.log("Downloaded File:", filePath);
 
     // Read Excel
     const workbook = XLSX.readFile(filePath);
@@ -44,31 +45,40 @@ test('Download, Read and Upload Excel', async ({ page }) => {
     const worksheet = workbook.Sheets[workbook.SheetNames[0]];
 
     const data = XLSX.utils.sheet_to_json(worksheet);
-    // Modify one row
-    data[1].Office = "New York";
-    data[1].Age = 48;
+
+    // Modify second row
+    if (data.length > 1) {
+        data[1].Office = "New York";
+        data[1].Age = 48;
+    }
+
     // Convert back to worksheet
     const updatedWorksheet = XLSX.utils.json_to_sheet(data);
+
     // Replace worksheet
     workbook.Sheets[workbook.SheetNames[0]] = updatedWorksheet;
-    // Save the Excel file
+
+    // Save updated Excel
     XLSX.writeFile(workbook, filePath);
+
     console.log("Excel updated successfully");
-    // Navigate to Tiiny Host
-    await page.goto('https://tiiny.host/');
 
-    // Upload Excel
-    await page.getByTestId('StyledDropzone-input-upload-file-documents').setInputFiles(filePath);
+    // Navigate to The Internet - File Upload
+    await page.goto('https://the-internet.herokuapp.com/upload');
 
-    // Enter email
-    await page.getByPlaceholder('Email').fill('srusreekumar@gmail.com');
+    // Upload Excel file
+    await page.locator('#file-upload').setInputFiles(filePath);
 
-    // Click Continue
-    await page.getByRole('button', { name: 'Continue' }).click();
+    // Click Upload
+    await page.locator('#file-submit').click();
 
-    // Verify Success
-    await expect(page.getByRole('heading', { name: 'Success' })).toBeVisible();
-    await expect(page.locator('text=tiiny.site')).toBeVisible();
-    await expect(page.getByText('is nearly live...')).toBeVisible();
+    // Verify upload success
+    await expect(page.locator('h3')).toHaveText('File Uploaded!');
+
+    // Verify uploaded file name
+    await expect(page.locator('#uploaded-files')).toHaveText(
+        path.basename(filePath)
+    );
+
     console.log("File Uploaded Successfully");
 });
